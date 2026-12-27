@@ -104,7 +104,9 @@ fun ExpenseTrackerScreen() {
     val context = LocalContext.current
     var smsTransactions by remember { mutableStateOf<List<BankTransaction>>(emptyList()) }
     var manualTransactions by remember { mutableStateOf(ManualTransactionStore.load(context)) }
-    var isEnglish by remember { mutableStateOf(true) }
+    val settings = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    var isEnglish by remember { mutableStateOf(settings.getBoolean("english", true)) }
+    var selectedTx by remember { mutableStateOf<BankTransaction?>(null) }
     var showAllSpending by remember { mutableStateOf(false) }
 
     // Combine SMS + Manual transactions
@@ -126,16 +128,7 @@ fun ExpenseTrackerScreen() {
     // Mini AI Chat dialog state
     var showAiChat by remember { mutableStateOf(false) }
     var chatInput by remember { mutableStateOf("") }
-    var chatMessages by remember {
-        mutableStateOf(
-            listOf(
-                ChatMessage(
-                    "Hi! Ask me anything about your expenses (e.g. 'QNB', 'AlexBank', 'top', 'summary', 'cash', or search any merchant name).",
-                    false
-                )
-            )
-        )
-    }
+    var chatMessages by remember { mutableStateOf<List<ChatMessage>>(emptyList()) }
 
     // Default date range: start of current month -> today
     var fromDateMillis by remember {
@@ -237,66 +230,15 @@ fun ExpenseTrackerScreen() {
         ).show()
     }
 
-    // Mini local AI query engine
-    fun answerQuery(query: String): String {
-        val q = query.trim().lowercase()
-        val data = filteredTransactions
-        return when {
-            q.contains("qnb") -> {
-                val list = data.filter { it.bank.contains("QNB", ignoreCase = true) }
-                val exp = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-                val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-                "QNB (${list.size} tx):\n• Expenses: %.2f EGP\n• Income: %.2f EGP".format(exp, inc)
-            }
-            q.contains("alex") || q.contains("اسكندرية") || q.contains("الإسكندرية") -> {
-                val list = data.filter { it.bank.contains("Alex", ignoreCase = true) }
-                val exp = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-                val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-                "AlexBank (${list.size} tx):\n• Expenses: %.2f EGP\n• Income: %.2f EGP".format(exp, inc)
-            }
-            q.contains("cash") || q.contains("manual") || q.contains("كاش") || q.contains("يدوي") -> {
-                val list = data.filter {
-                    it.bank.contains("Cash", ignoreCase = true) || it.bank.contains("Manual", ignoreCase = true)
-                }
-                val exp = list.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
-                val inc = list.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-                "Cash / Manual (${list.size} tx):\n• Expenses: %.2f EGP\n• Income: %.2f EGP".format(exp, inc)
-            }
-            q.contains("top") || q.contains("أكثر") || q.contains("اكتر") || q.contains("أعلى") -> {
-                val top = groupedMerchants.take(5)
-                if (top.isEmpty()) "No expenses found in this period."
-                else "Top Spending:\n" + top.joinToString("\n") { (m, l) ->
-                    "• $m: " + "%.2f EGP (%d tx)".format(l.sumOf { it.amount }, l.size)
-                }
-            }
-            q.contains("summary") || q.contains("total") || q.contains("ملخص") || q.contains("اجمالي") || q.contains("إجمالي") -> {
-                "Period Summary (${data.size} tx):\n• Total Expenses: %.2f EGP\n• Total Income: %.2f EGP\n• Net: %.2f EGP\n• Sources: QNB($qnbCount), AlexBank($alexCount), Cash($manualCount)"
-                    .format(totalExpense, totalIncome, totalIncome - totalExpense)
-            }
-            q.contains("income") || q.contains("salary") || q.contains("دخل") || q.contains("مرتب") || q.contains("وارد") -> {
-                "Total Income: %.2f EGP (${incomes.size} transactions).".format(totalIncome)
-            }
-            else -> {
-                val keyword = q.replace("دور على", "").replace("search", "").trim()
-                val matches = data.filter {
-                    it.merchant.contains(keyword, ignoreCase = true) ||
-                        it.bank.contains(keyword, ignoreCase = true)
-                }
-                if (matches.isEmpty()) {
-                    "No transactions matched \"$keyword\". Try 'QNB', 'AlexBank', 'top', 'summary', or a merchant name."
-                } else {
-                    val sum = matches.sumOf { it.amount }
-                    "Found ${matches.size} tx for \"$keyword\" (Total: " + "%.2f EGP):\n".format(sum) +
-                        matches.take(6).joinToString("\n") {
-                            "• ${it.merchant} (${it.bank}): " + "%.2f EGP".format(it.amount)
-                        }
-                }
-            }
-        }
+    fun openBank(name: String, title: String) {
+        val list = filteredTransactions.filter { it.bank.contains(name, ignoreCase = true) }
+        detailTitle = "$title (${list.size})"
+        detailList = list
+        detailAddType = null
     }
 
     // Localized strings
-    val titleText = if (isEnglish) "My Expenses" else "ملخص مصاريفي"
+    val titleText = if (isEnglish) "Wael Expensive" else "وائل اكسبنسيف"
     val exportText = "Excel"
     val langBtnText = if (isEnglish) "عربي" else "EN"
     val fromLabel = if (isEnglish) "From" else "من"
@@ -329,7 +271,7 @@ fun ExpenseTrackerScreen() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(titleText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(titleText, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = { showAiChat = true },
@@ -338,13 +280,16 @@ fun ExpenseTrackerScreen() {
                         Text("AI", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
-                        onClick = { isEnglish = !isEnglish },
+                        onClick = {
+                            isEnglish = !isEnglish
+                            settings.edit().putBoolean("english", isEnglish).apply()
+                        },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(langBtnText, fontSize = 12.sp)
                     }
                     Button(
-                        onClick = { ExcelExporter.exportAndShareCsv(context, filteredTransactions) },
+                        onClick = { ExcelExporter.exportAndShare(context, filteredTransactions, isEnglish) },
                         enabled = filteredTransactions.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
@@ -360,9 +305,10 @@ fun ExpenseTrackerScreen() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SourceChip("QNB: $qnbCount", Color(0xFF1565C0))
-                SourceChip("AlexBank: $alexCount", Color(0xFF00897B))
-                SourceChip("Cash: $manualCount", Color(0xFF6A1B9A))
+                SourceChip("QNB: $qnbCount", Color(0xFF1565C0)) { openBank("QNB", "QNB") }
+                SourceChip("AlexBank: $alexCount", Color(0xFF00897B)) { openBank("Alex", "AlexBank") }
+                val cashLabel = if (isEnglish) "Cash" else "كاش"
+                SourceChip("$cashLabel: $manualCount", Color(0xFF6A1B9A)) { openBank("Cash", cashLabel) }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -575,10 +521,15 @@ fun ExpenseTrackerScreen() {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F6FA))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        val totalSum = detailList.sumOf { it.amount }
+                        val outSum = detailList.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                        val inSum = detailList.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
                         Text(detailTitle ?: "", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            String.format("Total: %.2f EGP", totalSum),
+                            if (outSum > 0 && inSum > 0) {
+                                String.format(if (isEnglish) "Expenses: %.2f • Income: %.2f EGP" else "مصاريف: %.2f • دخل: %.2f جنيه", outSum, inSum)
+                            } else {
+                                String.format(if (isEnglish) "Total: %.2f EGP" else "الإجمالي: %.2f جنيه", outSum + inSum)
+                            },
                             fontSize = 13.sp,
                             color = Color.Gray
                         )
@@ -608,7 +559,7 @@ fun ExpenseTrackerScreen() {
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(detailList) { tx ->
-                                TransactionRow(tx = tx, onClick = {})
+                                TransactionRow(tx = tx, onClick = { selectedTx = tx })
                             }
                         }
 
@@ -701,7 +652,43 @@ fun ExpenseTrackerScreen() {
             }
         }
 
-        // Mini AI Chat Dialog
+        // One transaction in full, with the original bank message
+        selectedTx?.let { tx ->
+            Dialog(onDismissRequest = { selectedTx = null }) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            val isExpense = tx.type == TransactionType.EXPENSE
+                            val kind = if (isExpense) (if (isEnglish) "Expense" else "مصروف") else (if (isEnglish) "Income" else "دخل")
+                            val whenText = SimpleDateFormat("dd/MM/yyyy hh:mm a", Locale.getDefault()).format(Date(tx.dateMillis))
+                            Text(tx.merchant, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                kind + ": " + String.format("%.2f", tx.amount) + (if (isEnglish) " EGP" else " جنيه"),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isExpense) Color(0xFFD32F2F) else Color(0xFF388E3C)
+                            )
+                            Text("${tx.bank} • $whenText", fontSize = 13.sp, color = Color.Gray)
+                        }
+                        item {
+                            Text(if (isEnglish) "Original message" else "الرسالة الأصلية", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(tx.rawMessage, fontSize = 13.sp)
+                        }
+                        item {
+                            OutlinedButton(onClick = { selectedTx = null }, modifier = Modifier.fillMaxWidth()) {
+                                Text(closeText)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Assistant Dialog
         if (showAiChat) {
             Dialog(onDismissRequest = { showAiChat = false }) {
                 Card(
@@ -722,7 +709,9 @@ fun ExpenseTrackerScreen() {
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(chatMessages) { msg ->
+                            val greeting = if (isEnglish) "Ask me about your money: spent today, top, income last month, QNB, or any shop name."
+                            else "اسألني عن فلوسك: صرفت كام النهارده، أكتر مصاريف، دخل الشهر اللي فات، QNB، أو اسم أي محل."
+                            items(listOf(ChatMessage(greeting, false)) + chatMessages) { msg ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
@@ -758,7 +747,8 @@ fun ExpenseTrackerScreen() {
                                     if (chatInput.isNotBlank()) {
                                         val q = chatInput
                                         chatInput = ""
-                                        chatMessages = chatMessages + ChatMessage(q, true) + ChatMessage(answerQuery(q), false)
+                                        chatMessages = chatMessages + ChatMessage(q, true) + 
+                                            ChatMessage(ExpenseAssistant.answer(q, filteredTransactions, allTransactions, isEnglish), false)
                                     }
                                 }
                             ) {
@@ -780,8 +770,8 @@ fun ExpenseTrackerScreen() {
 }
 
 @Composable
-fun SourceChip(text: String, color: Color) {
-    Surface(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(20.dp)) {
+fun SourceChip(text: String, color: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(20.dp)) {
         Text(
             text,
             color = color,

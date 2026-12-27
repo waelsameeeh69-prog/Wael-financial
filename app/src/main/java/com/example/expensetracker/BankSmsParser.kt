@@ -52,7 +52,7 @@ object BankSmsParser {
         // 1) ALEXBANK: خصم من البطاقة
         if (upperSender.contains("ALEXBANK") || body.contains("تم خصم")) {
             val cardDebitRegex = Regex(
-                """تم خصم\s+(?:EGP\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:EGP|ج\.م|جم)?.*?من البطاقة.*?من\s+(.+?)\s+في\s+""",
+                """تم خصم\s+(?:EGP\s*)?(\d[\d,]*(?:\.\d{1,2})?)\s*(?:EGP|ج\.م|جم)?.*?من البطاقة.*?من\s+(.+?)\s+في\s+""",
                 RegexOption.IGNORE_CASE
             )
             cardDebitRegex.find(body)?.let { match ->
@@ -65,7 +65,7 @@ object BankSmsParser {
 
             // 2) ALEXBANK: تحويل لحظي صادر
             val ipnOutRegex = Regex(
-                """قمت بتحويل لحظي بمبلغ\s+(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:جم|ج\.م|EGP)""",
+                """قمت بتحويل لحظي بمبلغ\s+(\d[\d,]*(?:\.\d{1,2})?)\s*(?:جم|ج\.م|EGP)""",
                 RegexOption.IGNORE_CASE
             )
             ipnOutRegex.find(body)?.let { match ->
@@ -79,7 +79,7 @@ object BankSmsParser {
         // 3) QNB EGYPT: تحويل مستلم (Income)
         if (upperSender.contains("QNB") || body.contains("IPN transfer received", ignoreCase = true)) {
             val qnbInRegex = Regex(
-                """IPN transfer received with amount of\s+(?:EGP\s*)?(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)""",
+                """IPN transfer received with amount of\s+(?:EGP\s*)?(\d[\d,]*(?:\.\d{1,2})?)""",
                 RegexOption.IGNORE_CASE
             )
             qnbInRegex.find(body)?.let { match ->

@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Base Glow/Circle -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M54,24C70.57,24 84,37.43 84,54C84,70.57 70.57,84 54,84C37.43,84 24,70.57 24,54C24,37.43 37.43,24 54,24Z"
+        android:fillAlpha="0.15"/>
+    <!-- Wallet / Money Card -->
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M32,36H68C71.31,36 74,38.69 74,42V62C74,65.31 71.31,68 68,68H32C28.69,68 26,65.31 26,62V42C26,38.69 28.69,36 32,36Z"/>
+    <!-- Card Stripe / Accent -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M26,42H74V48H26Z"/>
+    <!-- Banknote / Cash Stack -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M44,46H78C80.21,46 82,47.79 82,50V68C82,70.21 80.21,72 78,72H44C41.79,72 40,70.21 40,68V50C40,47.79 41.79,46 44,46Z"/>
+    <path
+        android:fillColor="#059669"
+        android:pathData="M42,52H80V54H42Z"/>
+    <!-- Coin / Currency symbol -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M61,59C64.31,59 67,56.31 67,53C67,49.69 64.31,47 61,47C57.69,47 55,49.69 55,53C55,56.31 57.69,59 61,59Z"/>
+    <!-- Dollar / Currency Stroke -->
+    <path
+        android:fillColor="#D97706"
+        android:pathData="M61,49C61.55,49 62,49.45 62,50V56C62,56.55 61.55,57 61,57C60.45,57 60,56.55 60,56V50C60,49.45 60.45,49 61,49Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,54H42V56H32Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,59H46V61H32Z"/>
+    <!-- Small Coin -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M73,63C75.21,63 77,61.21 77,59C77,56.79 75.21,55 73,55C70.79,55 69,56.79 69,59C69,61.21 70.79,63 73,63Z"/>
+</vector>
